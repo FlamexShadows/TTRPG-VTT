@@ -1,0 +1,14 @@
+C:\Users\kylep\OneDrive\Desktop\TTRPG VTT\target\debug\build\serde/3416329310501250\out\serde-3416329310501250.d: C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\target\debug\build\serde/d126fe434b9bc8e3\out/private.rs
+
+C:\Users\kylep\OneDrive\Desktop\TTRPG VTT\target\debug\build\serde/3416329310501250\out\libserde-3416329310501250.rlib: C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\target\debug\build\serde/d126fe434b9bc8e3\out/private.rs
+
+C:\Users\kylep\OneDrive\Desktop\TTRPG VTT\target\debug\build\serde/3416329310501250\out\libserde-3416329310501250.rmeta: C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\target\debug\build\serde/d126fe434b9bc8e3\out/private.rs
+
+C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\lib.rs:
+C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\integer128.rs:
+C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\mod.rs:
+C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\de.rs:
+C:\Users\kylep\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.229\src\private\ser.rs:
+C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\target\debug\build\serde/d126fe434b9bc8e3\out/private.rs:
+
+# env-dep:OUT_DIR=C:\\Users\\kylep\\OneDrive\\Desktop\\TTRPG VTT\\target\\debug\\build\\serde/d126fe434b9bc8e3\\out

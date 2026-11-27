@@ -1,0 +1,1 @@
+C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\target\debug\sparks-vtt.exe: C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\src\conditions.rs C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\src\main.rs C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\src\models.rs C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\src\rules.rs C:\Users\kylep\OneDrive\Desktop\TTRPG\ VTT\src\scenarios.rs

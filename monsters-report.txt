@@ -1,0 +1,7 @@
+Sparks Monster Build Report
+Monsters parsed: 249
+Issues (4):
+AC DIFF: Blood Priest has 23, formula 15
+AC DIFF: Cultist has 14, formula 10
+MISSING SPRITE: Abilities (expected Abilities 8x.png)
+MISSING SPRITE: Vespera, Starving Vampire (TR 5, solo boss) (expected Vespera, Starving Vampire (TR 5, solo boss) 8x.png)
