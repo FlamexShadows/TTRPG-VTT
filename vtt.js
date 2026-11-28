@@ -24,6 +24,8 @@
   const sign = v => (v >= 0 ? '+' : '−') + Math.abs(v);
 
   const spriteCache = new Map();
+  const sheetMetaCache = new Map();
+  let animRafPending = false;
   function getSprite(src) {
     if (!src) return null;
     if (spriteCache.has(src)) return spriteCache.get(src);
@@ -32,6 +34,16 @@
     img.onload = () => drawMap();
     spriteCache.set(src, img);
     return img;
+  }
+  function getSheetMeta(src) {
+    if (!src || !src.includes('pixelfx_')) return null;
+    if (sheetMetaCache.has(src)) return sheetMetaCache.get(src);
+    sheetMetaCache.set(src, null);
+    fetch(src.replace(/\.png$/i, '.json'))
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => { if (j?.frames?.length) { sheetMetaCache.set(src, j.frames); drawMap(); } })
+      .catch(() => {});
+    return null;
   }
 
   let state = null;
@@ -647,7 +659,21 @@
       ctx.fillRect(tx, ty, tw, tw);
       if (tok.sprite) {
         const img = getSprite(tok.sprite);
-        if (img && img.complete) { ctx.imageSmoothingEnabled = false; ctx.drawImage(img, tx + 3, ty + 3, tw - 6, tw - 6); }
+        const frames = getSheetMeta(tok.sprite);
+        if (img && img.complete) {
+          ctx.imageSmoothingEnabled = false;
+          if (frames && frames.length) {
+            const idx = Math.floor(performance.now() / (frames[0].duration || 33)) % frames.length;
+            const fr = frames[idx].frame;
+            ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, tx + 3, ty + 3, tw - 6, tw - 6);
+            if (!animRafPending) {
+              animRafPending = true;
+              requestAnimationFrame(() => { animRafPending = false; drawMap(); });
+            }
+          } else {
+            ctx.drawImage(img, tx + 3, ty + 3, tw - 6, tw - 6);
+          }
+        }
       } else {
         ctx.fillStyle = '#fbf0cb'; ctx.font = `700 ${Math.max(13, Math.floor(tw * 0.34))}px Cinzel, serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

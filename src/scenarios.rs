@@ -689,6 +689,17 @@ pub fn build_scenario(kind: &str, catalog: &[MonsterTemplate]) -> GameState {
 
     let lv = if is_colossus { 6 } else { 5 };
     let mut tokens = vec![make_brannoc(lv), make_lyra(lv), make_kaelen(lv)];
+    if !is_colossus {
+        let mut flame = make_lyra(lv);
+        flame.id = "fx_flame".into();
+        flame.name = "Living Flame (PixelFX)".into();
+        flame.base_name = "Living Flame".into();
+        flame.x = 10;
+        flame.y = 9;
+        flame.color = "#d46b1e".into();
+        flame.sprite = Some("assets/tokens/pixelfx_torch.png".into());
+        tokens.push(flame);
+    }
 
     let find = |name: &str, tier: &str| -> Option<&MonsterTemplate> {
         catalog
