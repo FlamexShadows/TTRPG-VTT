@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sparks of Dynasty — Virtual Tabletop</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <div id="vtt-shell" class="vtt-shell">
@@ -177,6 +177,14 @@
 
       <canvas id="map-canvas" class="map-canvas" tabindex="0" aria-label="Tactical grid map. Use mouse to select, drag tokens, pan, and zoom."></canvas>
 
+      <div id="dice-stage" class="dice-stage" hidden aria-live="polite">
+        <div id="dice-die" class="dice-die">
+          <span class="dice-sides" id="dice-sides">d20</span>
+          <strong class="dice-val" id="dice-val">20</strong>
+        </div>
+        <div class="dice-caption" id="dice-caption"></div>
+      </div>
+
       <div class="map-hud-bottom">
         <div id="action-dock" class="action-dock" aria-label="Active turn actions"></div>
       </div>
@@ -261,6 +269,6 @@
   <script src="data/sparks-data.js"></script>
   <script src="data/shops-data.js"></script>
   <script src="engine/sparks-rules.js"></script>
-  <script src="vtt.js"></script>
+  <script src="vtt.js?v=2"></script>
 </body>
 </html>

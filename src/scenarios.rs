@@ -688,7 +688,62 @@ pub fn build_scenario(kind: &str, catalog: &[MonsterTemplate]) -> GameState {
     ];
 
     let lv = if is_colossus { 6 } else { 5 };
-    let mut tokens = vec![make_brannoc(lv), make_lyra(lv), make_kaelen(lv)];
+    let mut knight = make_brannoc(lv);
+    knight.id = "pc_knight".into();
+    knight.name = "Sir Aldric (Knight)".into();
+    knight.base_name = "Sir Aldric".into();
+    knight.race = "Human".into();
+    knight.alignment = "Lawful Good".into();
+    knight.x = 11;
+    knight.y = 8;
+    knight.color = "#4b5e78".into();
+    knight.sprite = Some("assets/tokens/Brimstone Knight 8x.png".into());
+    knight.max_reach = 2;
+    knight.attacks = vec![
+        AttackSpec {
+            name: "Greatsword".into(),
+            ap: 3,
+            is_spell: false,
+            atk_mod: mod_of(18) + lv + 1,
+            dice: "2d6".into(),
+            flat: mod_of(18) + 1,
+            dmg_type: "Slashing".into(),
+            extra: vec![],
+            range: 2,
+            ranged: false,
+            reach: 2,
+            deadly: 0,
+            enchanted: 1,
+            vorpal: false,
+            decisive_mult: 3,
+            traits: vec!["Two Handed".into(), "Reach 2".into()],
+            magic_bonus: 1,
+            magic_traits: vec!["Enchanted I".into()],
+            note: "Knight's greatsword".into(),
+        },
+        AttackSpec {
+            name: "Pommel Strike".into(),
+            ap: 2,
+            is_spell: false,
+            atk_mod: mod_of(18) + lv,
+            dice: "1d6".into(),
+            flat: mod_of(18),
+            dmg_type: "Bludgeoning".into(),
+            extra: vec![],
+            range: 1,
+            ranged: false,
+            reach: 1,
+            deadly: 0,
+            enchanted: 0,
+            vorpal: false,
+            decisive_mult: 3,
+            traits: vec![],
+            magic_bonus: 0,
+            magic_traits: vec![],
+            note: "Quick off-balance blow".into(),
+        },
+    ];
+    let mut tokens = vec![knight, make_brannoc(lv), make_lyra(lv), make_kaelen(lv)];
     if !is_colossus {
         let mut flame = make_lyra(lv);
         flame.id = "fx_flame".into();

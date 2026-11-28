@@ -553,49 +553,25 @@ struct AttackPreviewResp {
     #[serde(rename = "attackName")]
     attack_name: String,
     dist: i32,
-    #[serde(rename = "d20Text")]
-    d20_text: String,
     #[serde(rename = "modTotal")]
     mod_total: i32,
-    #[serde(rename = "totalAtk")]
-    total_atk: i32,
     #[serde(rename = "effectiveAc")]
     effective_ac: i32,
-    hit: bool,
-    #[serde(rename = "missedByChance")]
-    missed_by_chance: bool,
-    #[serde(rename = "missRoll")]
-    miss_roll: Option<i32>,
-    #[serde(rename = "highestMiss")]
-    highest_miss: i32,
-    #[serde(rename = "critRoll")]
-    crit_roll: Option<i32>,
+    #[serde(rename = "rollMode")]
+    roll_mode: String,
     #[serde(rename = "critChance")]
     crit_chance: i32,
     #[serde(rename = "decFrom")]
     dec_from: i32,
-    #[serde(rename = "strikeKind")]
-    strike_kind: String,
-    mult: i32,
-    #[serde(rename = "appliesCrippled")]
-    applies_crippled: bool,
-    #[serde(rename = "mainDamage")]
-    main_damage: i32,
+    dice: String,
+    flat: i32,
     #[serde(rename = "dmgType")]
     dmg_type: String,
-    #[serde(rename = "extraDamage")]
-    extra_damage: i32,
-    #[serde(rename = "extraType")]
-    extra_type: String,
     #[serde(rename = "extraSummary")]
     extra_summary: String,
     #[serde(rename = "apCost")]
     ap_cost: i32,
-    enchanted: i32,
-    vorpal: bool,
     notes: Vec<String>,
-    #[serde(rename = "previewSteps")]
-    preview_steps: Vec<String>,
 }
 
 async fn post_attack_preview(
@@ -655,6 +631,148 @@ async fn post_attack_preview(
         mode = if mode == "adv" { "normal" } else { "dis" };
     }
 
+    let mod_total = atk.atk_mod
+        + a_cond.atk_delta
+        + if flanking { 2 } else { 0 }
+        + if hostile_in_melee { -5 } else { 0 };
+    let effective_ac = target.ac + t_cond.ac_delta;
+    let dec_from = (20 - atk.deadly).clamp(1, 20);
+    let extra_summary = if atk.extra.is_empty() {
+        "None".into()
+    } else {
+        atk.extra
+            .iter()
+            .map(|e| format!("{} {}", e.dice, e.dmg_type))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+
+    let mut notes = Vec::new();
+    if flanking { notes.push("Flanking (+2)".into()); }
+    if hostile_in_melee { notes.push("Ranged in melee (−5)".into()); }
+    if mode != "normal" {
+        notes.push(if mode == "adv" { "Advantage".into() } else { "Disadvantage".into() });
+    }
+    if dist > atk.range {
+        notes.push(format!("⚠ Distance {} m exceeds range {} m", dist, atk.range));
+    }
+    if atk.ap > attacker.ap {
+        notes.push(format!("AP Carryover: spends {} AP now, {} AP owed next turn", attacker.ap, atk.ap - attacker.ap));
+    }
+
+    Ok(Json(AttackPreviewResp {
+        attacker_name: attacker.name.clone(),
+        target_name: target.name.clone(),
+        attack_name: atk.name.clone(),
+        dist,
+        mod_total,
+        effective_ac,
+        roll_mode: mode.to_string(),
+        crit_chance: attacker.crit_chance,
+        dec_from,
+        dice: atk.dice.clone(),
+        flat: atk.flat,
+        dmg_type: atk.dmg_type.clone(),
+        extra_summary,
+        ap_cost: atk.ap,
+        notes,
+    }))
+}
+
+#[derive(Deserialize)]
+struct AttackResolveReq {
+    #[serde(rename = "attackerId")]
+    attacker_id: String,
+    #[serde(rename = "targetId")]
+    target_id: String,
+    #[serde(rename = "attackIndex")]
+    attack_index: usize,
+    #[serde(default = "default_normal", rename = "rollMode")]
+    roll_mode: String,
+    #[serde(default)]
+    nonlethal: bool,
+    #[serde(default, rename = "isTrue")]
+    is_true: bool,
+    #[serde(default = "default_true_flag", rename = "spendAp")]
+    spend_ap: bool,
+    #[serde(default, rename = "asReaction")]
+    as_reaction: bool,
+    #[serde(default, rename = "gmOverride")]
+    gm_override: bool,
+}
+fn default_true_flag() -> bool {
+    true
+}
+
+#[derive(Serialize)]
+struct AttackOutcome {
+    #[serde(rename = "d20Nat")]
+    d20_nat: i32,
+    #[serde(rename = "d20Text")]
+    d20_text: String,
+    #[serde(rename = "modTotal")]
+    mod_total: i32,
+    #[serde(rename = "totalAtk")]
+    total_atk: i32,
+    #[serde(rename = "effectiveAc")]
+    effective_ac: i32,
+    hit: bool,
+    #[serde(rename = "strikeKind")]
+    strike_kind: String,
+    #[serde(rename = "totalDamage")]
+    total_damage: i32,
+    #[serde(rename = "dmgType")]
+    dmg_type: String,
+}
+
+async fn post_attack_resolve(
+    State(app): State<SharedApp>,
+    Json(req): Json<AttackResolveReq>,
+) -> Json<ApiResponse<AttackOutcome>> {
+    let g = app.lock().unwrap();
+    let Some(attacker) = g.state.tokens.iter().find(|t| t.id == req.attacker_id).cloned() else {
+        return Json(ApiResponse { state: g.state.clone(), toast: Some("Attacker not found.".into()), toast_kind: Some("dmg".into()), extra: None });
+    };
+    let Some(target) = g.state.tokens.iter().find(|t| t.id == req.target_id).cloned() else {
+        return Json(ApiResponse { state: g.state.clone(), toast: Some("Target not found.".into()), toast_kind: Some("dmg".into()), extra: None });
+    };
+    let Some(atk) = attacker.attacks.get(req.attack_index).cloned() else {
+        return Json(ApiResponse { state: g.state.clone(), toast: Some("Attack not found.".into()), toast_kind: Some("dmg".into()), extra: None });
+    };
+
+    let a_cond = get_condition_effects(&attacker.conditions);
+    let t_cond = get_condition_effects(&target.conditions);
+    let active_id = g.state.initiative.get(g.state.turn_index).map(|s| s.token_id.as_str());
+    if let TurnCheck::Blocked(reason) = check_off_turn_permission(
+        g.state.combat_active,
+        active_id,
+        &attacker,
+        a_cond.no_reaction,
+        TurnActionKind::Action,
+        req.as_reaction,
+        req.gm_override,
+    ) {
+        return Json(ApiResponse { state: g.state.clone(), toast: Some(reason), toast_kind: Some("dmg".into()), extra: None });
+    }
+
+    let flanking = !atk.ranged && is_flanked(&attacker, &target, &g.state.tokens);
+    let hostile_in_melee = atk.ranged
+        && g.state.tokens.iter().any(|o| {
+            o.id != attacker.id
+                && o.faction != attacker.faction
+                && o.hp > 0
+                && distance_between_tokens(&attacker, o) <= size_reach(&o.size, o.max_reach)
+        });
+    let is_adv = t_cond.adv_against || (a_cond.names.contains("Invisible") && t_cond.names.contains("Unaware"));
+    let is_dis = a_cond.dis_attacks;
+    let mut mode = req.roll_mode.as_str();
+    if is_adv && !is_dis {
+        mode = if mode == "dis" { "normal" } else { "adv" };
+    } else if is_dis && !is_adv {
+        mode = if mode == "adv" { "normal" } else { "dis" };
+    }
+    drop(g);
+
     let res = resolve_attack_with(
         &AttackParams {
             atk_mod: atk.atk_mod + a_cond.atk_delta,
@@ -678,75 +796,102 @@ async fn post_attack_preview(
         &mut default_rng_fn,
     );
 
-    let extra_damage: i32 = res.extras.iter().map(|e| e.total).sum();
-    let extra_type = res
-        .extras
-        .first()
-        .map(|e| e.dmg_type.clone())
-        .unwrap_or_else(|| "Fire".into());
-    let extra_summary = if res.extras.is_empty() {
-        "None".into()
-    } else {
-        res.extras
-            .iter()
-            .map(|e| format!("{} {}", e.total, e.dmg_type))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    let main_damage = if res.hit { res.main_damage } else { 0 };
+    let extra_damage: i32 = if res.hit { res.extras.iter().map(|e| e.total).sum() } else { 0 };
+    let extra_type = res.extras.first().map(|e| e.dmg_type.clone()).unwrap_or_else(|| "Fire".into());
 
-    let dmg_preview = resolve_damage(
-        target,
-        if res.hit { res.main_damage } else { 0 },
-        &atk.dmg_type,
-        false,
-        atk.enchanted,
-        atk.vorpal,
-        false,
-    );
+    let (st, (toast_msg, toast_kind, total_dealt)) = snapshot_and_mutate(&app, |st, _| {
+        let mut atk_name = String::new();
+        let active_id = st.initiative.get(st.turn_index).map(|s| s.token_id.clone());
+        if let Some(atk_t) = st.tokens.iter_mut().find(|t| t.id == req.attacker_id) {
+            atk_name = atk_t.name.clone();
+            let a_c = get_condition_effects(&atk_t.conditions);
+            if let TurnCheck::Allowed { consume_reaction: true } = check_off_turn_permission(
+                st.combat_active,
+                active_id.as_deref(),
+                atk_t,
+                a_c.no_reaction,
+                TurnActionKind::Action,
+                req.as_reaction,
+                req.gm_override,
+            ) {
+                spend_one_reaction(atk_t);
+            } else if req.spend_ap && st.combat_active && (!atk_t.permissions.allow_actions || active_id.as_deref() == Some(atk_t.id.as_str())) {
+                if atk.ap <= atk_t.ap {
+                    atk_t.ap -= atk.ap;
+                } else {
+                    atk_t.ap_owed += atk.ap - atk_t.ap;
+                    atk_t.ap = 0;
+                }
+            }
+        }
+        let mut def_name = String::new();
+        let mut log_steps = vec![format!("Roll {} vs AC {}", res.total_atk, res.effective_ac)];
+        let mut dealt = 0;
+        if let Some(def_t) = st.tokens.iter_mut().find(|t| t.id == req.target_id) {
+            def_name = def_t.name.clone();
+            if main_damage > 0 {
+                let r1 = resolve_damage(def_t, main_damage, &atk.dmg_type, req.is_true, atk.enchanted, atk.vorpal, req.nonlethal);
+                dealt += r1.pa_lost + r1.ma_lost + r1.ta_lost + r1.hp_lost;
+                let notes = apply_damage_result_to_token(def_t, &r1);
+                log_steps.push(r1.steps.join(" · "));
+                log_steps.extend(notes);
+            }
+            if extra_damage > 0 {
+                let r2 = resolve_damage(def_t, extra_damage, &extra_type, false, 0, false, req.nonlethal);
+                dealt += r2.pa_lost + r2.ma_lost + r2.ta_lost + r2.hp_lost;
+                let notes = apply_damage_result_to_token(def_t, &r2);
+                log_steps.push(format!("Magic: {}", r2.steps.join(" · ")));
+                log_steps.extend(notes);
+            }
+            if res.applies_crippled {
+                def_t.conditions = apply_condition(&def_t.conditions, "Crippled", "").conditions;
+                log_steps.push("Target Crippled!".into());
+            }
+            if def_t.conditions.iter().any(|c| c.name == "Unaware") {
+                def_t.conditions = remove_condition(&def_t.conditions, "Unaware");
+            }
+        }
+        let label = if res.hit {
+            match res.strike_kind.as_str() {
+                "decisive" => "DECISIVE!",
+                "critical" => "CRITICAL!",
+                _ => "Hit",
+            }
+        } else {
+            "Miss"
+        };
+        let l_kind = if res.strike_kind != "normal" {
+            "crit"
+        } else if res.hit {
+            "dmg"
+        } else {
+            "info"
+        };
+        push_log(st, &format!("{} → {} ({}): {}", atk_name, def_name, atk.name, label), &log_steps.join(" | "), l_kind);
+        (
+            format!("{} {} {}", atk_name, if res.hit { "hit" } else { "missed" }, def_name),
+            l_kind.to_string(),
+            dealt,
+        )
+    });
 
-    let mut notes = Vec::new();
-    if flanking { notes.push("Flanking (+2)".into()); }
-    if hostile_in_melee { notes.push("Ranged in melee (−5)".into()); }
-    if mode != "normal" {
-        notes.push(if mode == "adv" { "Advantage".into() } else { "Disadvantage".into() });
-    }
-    if dist > atk.range {
-        notes.push(format!("⚠ Distance {} m exceeds range {} m", dist, atk.range));
-    }
-    if atk.ap > attacker.ap {
-        notes.push(format!("AP Carryover: spends {} AP now, {} AP owed next turn", attacker.ap, atk.ap - attacker.ap));
-    }
-
-    Ok(Json(AttackPreviewResp {
-        attacker_name: attacker.name.clone(),
-        target_name: target.name.clone(),
-        attack_name: atk.name.clone(),
-        dist,
-        d20_text: res.d20_text,
-        mod_total: res.mod_total,
-        total_atk: res.total_atk,
-        effective_ac: res.effective_ac,
-        hit: res.hit,
-        missed_by_chance: res.missed_by_chance,
-        miss_roll: res.miss_roll,
-        highest_miss: res.highest_miss,
-        crit_roll: res.crit_roll,
-        crit_chance: res.crit_chance,
-        dec_from: res.dec_from,
-        strike_kind: res.strike_kind,
-        mult: res.mult,
-        applies_crippled: res.applies_crippled,
-        main_damage: if res.hit { res.main_damage } else { 0 },
-        dmg_type: atk.dmg_type.clone(),
-        extra_damage: if res.hit { extra_damage } else { 0 },
-        extra_type,
-        extra_summary,
-        ap_cost: atk.ap,
-        enchanted: atk.enchanted,
-        vorpal: atk.vorpal,
-        notes,
-        preview_steps: dmg_preview.steps,
-    }))
+    Json(ApiResponse {
+        state: st,
+        toast: Some(toast_msg),
+        toast_kind: Some(toast_kind),
+        extra: Some(AttackOutcome {
+            d20_nat: res.d20_nat,
+            d20_text: res.d20_text,
+            mod_total: res.mod_total,
+            total_atk: res.total_atk,
+            effective_ac: res.effective_ac,
+            hit: res.hit,
+            strike_kind: res.strike_kind,
+            total_damage: total_dealt.max(main_damage + extra_damage),
+            dmg_type: atk.dmg_type,
+        }),
+    })
 }
 
 #[derive(Deserialize)]
@@ -1343,17 +1488,26 @@ struct DiceReq {
     gm_override: bool,
 }
 
-async fn post_dice(State(app): State<SharedApp>, Json(req): Json<DiceReq>) -> Json<ApiResponse<()>> {
+#[derive(Serialize)]
+struct DiceExtra {
+    sides: i32,
+    nat: i32,
+    total: i32,
+    label: String,
+}
+
+async fn post_dice(State(app): State<SharedApp>, Json(req): Json<DiceReq>) -> Json<ApiResponse<DiceExtra>> {
     let g = app.lock().unwrap();
     let mut consume_reaction = false;
     if g.state.combat_active && !req.gm_override {
         let target_tid = req.token_id.as_deref().or(g.state.selected_id.as_deref());
         let Some(tok) = target_tid.and_then(|id| g.state.tokens.iter().find(|t| t.id == id)) else {
-            return ok_state(
-                g.state.clone(),
-                Some("Select a token on its turn (or use Reaction) to roll during combat.".into()),
-                Some("dmg".into()),
-            );
+            return Json(ApiResponse {
+                state: g.state.clone(),
+                toast: Some("Select a token on its turn (or use Reaction) to roll during combat.".into()),
+                toast_kind: Some("dmg".into()),
+                extra: None,
+            });
         };
         let active_id = g.state.initiative.get(g.state.turn_index).map(|s| s.token_id.as_str());
         let c_fx = get_condition_effects(&tok.conditions);
@@ -1367,13 +1521,20 @@ async fn post_dice(State(app): State<SharedApp>, Json(req): Json<DiceReq>) -> Js
             false,
         ) {
             TurnCheck::Allowed { consume_reaction: cr } => consume_reaction = cr,
-            TurnCheck::Blocked(reason) => return ok_state(g.state.clone(), Some(reason), Some("dmg".into())),
+            TurnCheck::Blocked(reason) => {
+                return Json(ApiResponse {
+                    state: g.state.clone(),
+                    toast: Some(reason),
+                    toast_kind: Some("dmg".into()),
+                    extra: None,
+                });
+            }
         }
     }
     let resolved_tid = req.token_id.clone().or_else(|| g.state.selected_id.clone());
     drop(g);
 
-    let (st, msg) = snapshot_and_mutate(&app, |st, _| {
+    let (st, (msg, extra)) = snapshot_and_mutate(&app, |st, _| {
         if consume_reaction {
             if let Some(tid) = &resolved_tid {
                 if let Some(t) = st.tokens.iter_mut().find(|x| &x.id == tid) {
@@ -1400,9 +1561,22 @@ async fn post_dice(State(app): State<SharedApp>, Json(req): Json<DiceReq>) -> Js
             txt
         };
         push_log(st, &title, &detail, if req.sides == 20 && nat == 20 { "crit" } else { "info" });
-        format!("{} ({})", title, detail)
+        (
+            format!("{} ({})", title, detail),
+            DiceExtra {
+                sides: req.sides,
+                nat,
+                total: tot,
+                label: title,
+            },
+        )
     });
-    ok_state(st, Some(msg), None)
+    Json(ApiResponse {
+        state: st,
+        toast: Some(msg),
+        toast_kind: None,
+        extra: Some(extra),
+    })
 }
 
 #[derive(Deserialize)]
@@ -1743,6 +1917,7 @@ async fn main() {
         .route("/api/initiative/roll", post(post_roll_init))
         .route("/api/move", post(post_move))
         .route("/api/attack/preview", post(post_attack_preview))
+        .route("/api/attack/resolve", post(post_attack_resolve))
         .route("/api/attack/apply", post(post_attack_apply))
         .route("/api/aoe/resolve", post(post_aoe_resolve))
         .route("/api/damage", post(post_damage))

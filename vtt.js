@@ -36,7 +36,7 @@
     return img;
   }
   function getSheetMeta(src) {
-    if (!src || !src.includes('pixelfx_')) return null;
+    if (!src || (!src.includes('pixelfx_') && !src.includes('assets/fx/'))) return null;
     if (sheetMetaCache.has(src)) return sheetMetaCache.get(src);
     sheetMetaCache.set(src, null);
     fetch(src.replace(/\.png$/i, '.json'))
@@ -44,6 +44,130 @@
       .then(j => { if (j?.frames?.length) { sheetMetaCache.set(src, j.frames); drawMap(); } })
       .catch(() => {});
     return null;
+  }
+
+  // Preload PixelFX combat sprite sheets
+  ['assets/fx/sword-slash.png', 'assets/fx/hit-spark.png', 'assets/fx/parry.png', 'assets/fx/crit-hit.png'].forEach(src => {
+    getSprite(src);
+    getSheetMeta(src);
+  });
+
+  // Active combat & floating-text animations on the battlemap
+  const activeFxList = [];
+  let diceTimer = null;
+
+  function playDiceRoll({ sides = 20, nat, caption = '', outcomeClass = '' }) {
+    return new Promise(resolve => {
+      const stage = $('#dice-stage');
+      const die = $('#dice-die');
+      const sidesEl = $('#dice-sides');
+      const valEl = $('#dice-val');
+      const capEl = $('#dice-caption');
+      if (!stage || !die) { resolve(); return; }
+
+      if (diceTimer) clearTimeout(diceTimer);
+      sidesEl.textContent = `d${sides}`;
+      capEl.textContent = caption || 'Rolling…';
+      die.className = 'dice-die';
+      stage.hidden = false;
+      void die.offsetWidth;
+      die.className = 'dice-die rolling';
+
+      let ticks = 0;
+      const spin = setInterval(() => {
+        ticks++;
+        valEl.textContent = String(Math.floor(Math.random() * Math.max(2, sides)) + 1);
+        if (ticks >= 11) {
+          clearInterval(spin);
+          valEl.textContent = String(nat);
+          die.className = `dice-die${outcomeClass ? ` ${outcomeClass}` : ''}`;
+          if (caption) capEl.textContent = caption;
+          resolve();
+          diceTimer = setTimeout(() => { stage.hidden = true; }, 1650);
+        }
+      }, 60);
+    });
+  }
+
+  function playAttackAnimation({ attackerId, targetId, hit, strikeKind, damage, dmgType }) {
+    const atk = getToken(attackerId);
+    const tgt = getToken(targetId);
+    if (!atk || !tgt) return;
+
+    const af = R.tokenFootprint(atk), tf = R.tokenFootprint(tgt);
+    const ax = atk.x + af / 2, ay = atk.y + af / 2;
+    const tx = tgt.x + tf / 2, ty = tgt.y + tf / 2;
+    const angle = Math.atan2(ty - ay, tx - ax);
+    const now = performance.now();
+
+    // 1. Lunge + Sword Slash
+    activeFxList.push({
+      kind: 'lunge', tokenId: attackerId, angle, start: now, duration: 320
+    });
+    activeFxList.push({
+      kind: 'sheet',
+      src: 'assets/fx/sword-slash.png',
+      wx: ax + (tx - ax) * 0.68,
+      wy: ay + (ty - ay) * 0.68,
+      angle,
+      scaleTiles: 2.8,
+      start: now + 60,
+      duration: 720
+    });
+
+    // 2. Outcome-branched Impact (Hit/Crit vs Miss/Parry)
+    if (hit) {
+      const impactSrc = (strikeKind === 'critical' || strikeKind === 'decisive')
+        ? 'assets/fx/crit-hit.png'
+        : 'assets/fx/hit-spark.png';
+      activeFxList.push({
+        kind: 'sheet',
+        src: impactSrc,
+        wx: tx,
+        wy: ty,
+        angle: 0,
+        scaleTiles: strikeKind === 'normal' ? 2.6 : 3.4,
+        start: now + 220,
+        duration: 680
+      });
+      activeFxList.push({
+        kind: 'hit-flash', tokenId: targetId, start: now + 220, duration: 360
+      });
+      activeFxList.push({
+        kind: 'float-text',
+        wx: tx,
+        wy: ty - 0.4,
+        text: strikeKind === 'decisive' ? `DECISIVE! −${damage}` : strikeKind === 'critical' ? `CRIT! −${damage}` : `−${damage} ${dmgType}`,
+        color: strikeKind === 'normal' ? '#ff7c70' : '#f5d77f',
+        start: now + 240,
+        duration: 1100
+      });
+    } else {
+      activeFxList.push({
+        kind: 'sheet',
+        src: 'assets/fx/parry.png',
+        wx: tx,
+        wy: ty,
+        angle: angle + Math.PI,
+        scaleTiles: 2.5,
+        start: now + 200,
+        duration: 850
+      });
+      activeFxList.push({
+        kind: 'dodge', tokenId: targetId, angle, start: now + 180, duration: 420
+      });
+      activeFxList.push({
+        kind: 'float-text',
+        wx: tx,
+        wy: ty - 0.4,
+        text: 'MISS!',
+        color: '#cbd5e1',
+        start: now + 220,
+        duration: 950
+      });
+    }
+
+    drawMap();
   }
 
   let state = null;
@@ -122,6 +246,14 @@
     state = env.state ? env.state : env;
     syncBgImage();
     if (env.toast) toast(esc(env.toast), env.toast_kind || '');
+    if (env.extra?.sides && env.extra?.nat != null) {
+      playDiceRoll({
+        sides: env.extra.sides,
+        nat: env.extra.nat,
+        caption: env.extra.label || `Rolled ${env.extra.total}`,
+        outcomeClass: env.extra.sides === 20 && env.extra.nat === 20 ? 'crit' : ''
+      });
+    }
     renderAll();
     drawMap();
   }
@@ -184,7 +316,7 @@
     const dlg = $('#dlg-confirm');
     $('#dlg-confirm-title').textContent = title;
     $('#dlg-confirm-body').innerHTML = bodyHtml;
-    pendingConfirmFn = async () => { await onApply(); dlg.close('apply'); };
+    pendingConfirmFn = async () => { dlg.close('apply'); await onApply(); };
     dlg.showModal();
   }
   $('#dlg-confirm-apply').addEventListener('click', () => {
@@ -363,53 +495,57 @@
     const asReaction = forceReaction || (state?.combatActive && !canActNormally(atkTok, 'allowActions') && useReactionMode);
     try {
       const p = await apiPost('/api/attack/preview', { attackerId, targetId, attackIndex, rollMode, asReaction, gmOverride: false });
-      const outcomeColor = p.hit ? 'var(--good-color)' : 'var(--ink-crimson)';
-      const outcomeText = p.hit
-        ? (p.strikeKind === 'decisive' ? `DECISIVE STRIKE (×${p.mult} + Crippled)` : p.strikeKind === 'critical' ? 'CRITICAL STRIKE (×2)' : 'HIT')
-        : (p.missedByChance ? `MISSED (Miss Chance d100=${p.missRoll} ≤ ${p.highestMiss}%)` : 'MISS');
-
       const bodyHtml = `
         <div class="confirm-box">
           <div><strong>${esc(p.attackerName)}</strong> attacks <strong>${esc(p.targetName)}</strong> with <strong>${esc(p.attackName)}</strong> (${p.dist} m)</div>
           ${p.notes.length ? `<div class="muted" style="margin-top:4px">${esc(p.notes.join(' · '))}</div>` : ''}
         </div>
         <div class="confirm-grid">
-          <div><strong>Attack Roll:</strong> ${esc(p.d20Text)} ${sign(p.modTotal)} = <b>${p.totalAtk}</b> vs AC <b>${p.effectiveAc}</b></div>
-          <div><strong>Outcome:</strong> <b style="color:${outcomeColor}">${outcomeText}</b>
-            ${p.critRoll != null ? `<br><small class="muted">Crit d100: ${p.critRoll} vs ≤ ${p.critChance} (Decisive on ${p.decFrom}–20)</small>` : ''}
-          </div>
+          <div><strong>Attack Roll:</strong> 1d20 ${sign(p.modTotal)} (${esc(p.rollMode)}) vs AC <b>${p.effectiveAc}</b></div>
+          <div><strong>Crit / Decisive:</strong> Crit ≤ <b>${p.critChance}</b> · Decisive <b>${p.decFrom}–20</b></div>
         </div>
-        <div class="confirm-grid">
-          <label>Main Damage (${esc(p.dmgType)})<input type="number" id="cf-dmg" class="vtt-input" value="${p.mainDamage}" min="0"></label>
-          <label>Damage Type<select id="cf-dmg-type" class="vtt-input">${D.damageTypes.physical.concat(D.damageTypes.magical, D.damageTypes.alignment).map(t => `<option value="${esc(t)}"${t === p.dmgType ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-          <label>Extra Magic Damage (${esc(p.extraSummary)})<input type="number" id="cf-extra" class="vtt-input" value="${p.extraDamage}" min="0"></label>
-          <label>Extra Type<select id="cf-extra-type" class="vtt-input">${D.damageTypes.magical.concat(D.damageTypes.alignment, D.damageTypes.physical).map(t => `<option value="${esc(t)}"${t === p.extraType ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+        <div class="confirm-box">
+          <div><strong>Damage Formula:</strong> ${esc(p.dice)}${p.flat ? sign(p.flat) : ''} ${esc(p.dmgType)}${p.extraSummary !== 'None' ? ` + ${esc(p.extraSummary)}` : ''}</div>
+          <small class="muted">Result is unknown until you confirm and roll the dice.</small>
         </div>
-        <div class="row" style="margin-top:6px">
-          <label class="row"><input type="checkbox" id="cf-crippled" ${p.appliesCrippled ? 'checked' : ''}> Apply Crippled</label>
+        <div class="row" style="margin-top:8px">
           <label class="row"><input type="checkbox" id="cf-nonlethal"> Nonlethal</label>
           <label class="row"><input type="checkbox" id="cf-true"> True Damage</label>
           <label class="row"><input type="checkbox" id="cf-spend-ap" checked> Spend ${p.apCost} AP</label>
-        </div>
-        <div class="confirm-box" style="margin-top:8px">
-          <strong>Rust Engine Armor Preview:</strong> ${esc(p.previewSteps.join(' · '))}
         </div>`;
 
       openConfirmDialog({
-        title: `Confirm Attack — ${p.attackName}`,
+        title: `Confirm & Roll — ${p.attackName}`,
         bodyHtml,
         onApply: async () => {
-          await runPost('/api/attack/apply', {
-            attackerId, targetId, attackName: p.attackName, rollSummary: `Roll ${p.totalAtk} vs AC ${p.effectiveAc}`,
-            hit: p.hit, strikeKind: p.strikeKind,
-            mainDamage: parseInt($('#cf-dmg').value, 10) || 0, dmgType: $('#cf-dmg-type').value,
-            extraDamage: parseInt($('#cf-extra').value, 10) || 0, extraType: $('#cf-extra-type').value,
-            applyCrippled: $('#cf-crippled').checked, nonlethal: $('#cf-nonlethal').checked,
-            isTrue: $('#cf-true').checked, spendAp: $('#cf-spend-ap').checked,
-            apCost: p.apCost, enchanted: p.enchanted, vorpal: p.vorpal,
+          const env = await apiPost('/api/attack/resolve', {
+            attackerId, targetId, attackIndex, rollMode,
+            nonlethal: $('#cf-nonlethal').checked,
+            isTrue: $('#cf-true').checked,
+            spendAp: $('#cf-spend-ap').checked,
             asReaction, gmOverride: false
           });
           if (asReaction) useReactionMode = false;
+          const o = env.extra;
+          if (o) {
+            await playDiceRoll({
+              sides: 20,
+              nat: o.d20Nat,
+              caption: `${o.totalAtk} vs AC ${o.effectiveAc} — ${o.hit ? (o.strikeKind === 'decisive' ? 'DECISIVE!' : o.strikeKind === 'critical' ? 'CRITICAL!' : 'HIT!') : 'MISS!'}`,
+              outcomeClass: !o.hit ? 'miss' : (o.strikeKind !== 'normal' ? 'crit' : '')
+            });
+            applyServerEnvelope({ state: env.state, toast: env.toast, toast_kind: env.toast_kind });
+            playAttackAnimation({
+              attackerId,
+              targetId,
+              hit: o.hit,
+              strikeKind: o.strikeKind,
+              damage: o.totalDamage,
+              dmgType: o.dmgType
+            });
+          } else {
+            applyServerEnvelope(env);
+          }
         }
       });
     } catch (err) { toast(`Preview error: ${esc(err.message)}`, 'dmg'); }
@@ -635,11 +771,36 @@
     }
 
     // 8. Tokens (filtered by POV when in Player/Token POV)
+    const nowFx = performance.now();
+    for (let i = activeFxList.length - 1; i >= 0; i--) {
+      if (nowFx > activeFxList[i].start + activeFxList[i].duration) activeFxList.splice(i, 1);
+    }
+
     const actTok = activeToken();
     for (const tok of state.tokens) {
       if (!isTokenVisibleInPov(tok, observers, segs)) continue;
       const f = R.tokenFootprint(tok);
-      const tx = m.offsetX + tok.x * cp, ty = m.offsetY + tok.y * cp, tw = f * cp;
+      let tx = m.offsetX + tok.x * cp, ty = m.offsetY + tok.y * cp;
+      const tw = f * cp;
+
+      let hitFlash = 0;
+      for (const fx of activeFxList) {
+        if (fx.tokenId !== tok.id || nowFx < fx.start) continue;
+        const p = clamp((nowFx - fx.start) / fx.duration, 0, 1);
+        if (fx.kind === 'lunge') {
+          const k = Math.sin(p * Math.PI);
+          tx += Math.cos(fx.angle) * k * cp * 0.42;
+          ty += Math.sin(fx.angle) * k * cp * 0.42;
+        } else if (fx.kind === 'dodge') {
+          const k = Math.sin(p * Math.PI);
+          tx += -Math.sin(fx.angle) * k * cp * 0.35;
+          ty += Math.cos(fx.angle) * k * cp * 0.35;
+        } else if (fx.kind === 'hit-flash') {
+          hitFlash = Math.sin(p * Math.PI);
+          tx += (Math.random() - 0.5) * 6 * hitFlash;
+          ty += (Math.random() - 0.5) * 6 * hitFlash;
+        }
+      }
 
       ctx.save();
       if (tok.hidden || (tok.conditions || []).some(c => c.name === 'Invisible')) ctx.globalAlpha = 0.48;
@@ -685,6 +846,10 @@
         ctx.fillStyle = 'rgba(120, 15, 15, 0.45)';
         ctx.beginPath(); ctx.arc(tx + tw / 2, ty + tw / 2, tw / 2 - 4, 0, Math.PI * 2); ctx.fill();
       }
+      if (hitFlash > 0.05) {
+        ctx.fillStyle = `rgba(255, 68, 56, ${0.55 * hitFlash})`;
+        ctx.beginPath(); ctx.arc(tx + tw / 2, ty + tw / 2, tw / 2 - 3, 0, Math.PI * 2); ctx.fill();
+      }
 
       const barW = tw - 6, barX = tx + 3;
       ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(barX, ty + tw - 8, barW, 5);
@@ -709,6 +874,44 @@
       ctx.fillRect(tx + tw / 2 - lblW / 2, ty - 14, lblW, 13);
       ctx.fillStyle = '#fbf0cb'; ctx.fillText(lbl, tx + tw / 2, ty - 4);
       ctx.restore();
+    }
+
+    // 8b. Active PixelFX Combat Animations & Floating Callouts
+    if (activeFxList.length) {
+      for (const fx of activeFxList) {
+        if (nowFx < fx.start) continue;
+        const p = clamp((nowFx - fx.start) / fx.duration, 0, 1);
+        if (fx.kind === 'sheet') {
+          const img = getSprite(fx.src);
+          const frames = getSheetMeta(fx.src);
+          if (img && img.complete && frames && frames.length) {
+            const idx = Math.min(frames.length - 1, Math.floor(p * frames.length));
+            const fr = frames[idx].frame;
+            const drawH = fx.scaleTiles * cp;
+            const drawW = drawH * (fr.w / fr.h);
+            ctx.save();
+            ctx.translate(m.offsetX + fx.wx * cp, m.offsetY + fx.wy * cp);
+            if (fx.angle) ctx.rotate(fx.angle);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(img, fr.x, fr.y, fr.w, fr.h, -drawW / 2, -drawH / 2, drawW, drawH);
+            ctx.restore();
+          }
+        } else if (fx.kind === 'float-text') {
+          ctx.save();
+          ctx.globalAlpha = 1 - Math.pow(p, 2);
+          ctx.font = '800 16px Cinzel, serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#000';
+          ctx.fillText(fx.text, m.offsetX + fx.wx * cp + 1, m.offsetY + (fx.wy - p * 0.9) * cp + 1);
+          ctx.fillStyle = fx.color;
+          ctx.fillText(fx.text, m.offsetX + fx.wx * cp, m.offsetY + (fx.wy - p * 0.9) * cp);
+          ctx.restore();
+        }
+      }
+      if (!animRafPending) {
+        animRafPending = true;
+        requestAnimationFrame(() => { animRafPending = false; drawMap(); });
+      }
     }
 
     // 9. Raycasted Fog of War Mask for Player / Token POV

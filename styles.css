@@ -861,6 +861,77 @@ dialog.vtt-dialog h1 { margin: 0 0 10px; font-family: var(--font-display); font-
 .toast.dmg { border-left-color: #c43a33; }
 .toast.heal { border-left-color: #6fae63; }
 
+/* On-Screen Rolling Dice Stage */
+.dice-stage {
+  position: absolute;
+  top: 46%;
+  left: calc(50% + (var(--rail-l-w) - var(--rail-r-w)) / 2);
+  transform: translate(-50%, -50%);
+  z-index: 22;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.dice-die {
+  width: 84px;
+  height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  border: 2px solid var(--gold-bright);
+  background: linear-gradient(155deg var(--in-oklab), rgba(168, 36, 32, 0.92) 0%, rgba(28, 13, 9, 0.94) 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 250, 224, 0.45), 0 16px 36px rgba(0, 0, 0, 0.72), 0 0 24px rgba(212, 175, 55, 0.45);
+  color: #fff8e8;
+}
+.dice-die.rolling {
+  animation: diceTumble 0.62s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+.dice-die.crit {
+  border-color: #fff3b0;
+  box-shadow: inset 0 2px 0 #fff, 0 0 36px rgba(245, 215, 127, 0.95);
+}
+.dice-die.miss {
+  background: linear-gradient(155deg var(--in-oklab), rgba(52, 58, 70, 0.92) 0%, rgba(18, 20, 26, 0.94) 100%);
+  border-color: #9ba7b8;
+}
+.dice-sides {
+  font-family: var(--font-display);
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+}
+.dice-val {
+  font-family: var(--font-deco);
+  font-size: 2rem;
+  line-height: 1;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+}
+.dice-caption {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 215, 127, 0.55);
+  background: rgba(16, 10, 7, 0.85);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #fff6de;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 2px #000;
+}
+@keyframes diceTumble {
+  0% { transform: scale(0.45) rotate(-240deg) translateY(-48px); opacity: 0; }
+  45% { transform: scale(1.18) rotate(32deg) translateY(-10px); opacity: 1; }
+  75% { transform: scale(0.95) rotate(-10deg) translateY(4px); }
+  100% { transform: scale(1) rotate(0deg) translateY(0); opacity: 1; }
+}
+
 .perm-grid { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .perm-pill {
   display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px;
